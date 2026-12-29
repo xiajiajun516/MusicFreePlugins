@@ -1096,7 +1096,7 @@ async function fetchMediaUrlFromEngines(musicItem, quality, userVars, skipCrossS
 module.exports = {
   // ===== 必填规范属性 =====
   platform: "通用聚合音源",
-  version: "4.1.5",
+  version: "4.1.6",
   author: "yzbtdmz1",
   srcUrl: "https://raw.githubusercontent.com/xiajiajun516/MusicFreePlugins/master/musicfree-aggregate-plugin.js",
   description:
@@ -1877,6 +1877,58 @@ module.exports = {
           };
         }
       } catch (e) {}
+    }
+
+    // B. Audius 歌单详情（真实拉取 /v1/playlists/{id}/tracks，过滤不可流式播放曲目）
+    if (source === "audius" && playlistId) {
+      try {
+        const audiusPlaylistId = String(playlistId).replace(/^sheet_audius_/, "");
+        const audiusTracksUrl = `https://api.audius.co/v1/playlists/${encodeURIComponent(audiusPlaylistId)}/tracks?app_name=MusicFree`;
+        const audiusRes = await sheetDetailGet("audius", audiusPlaylistId, function () {
+          return axios.get(audiusTracksUrl, {
+            headers: DEFAULT_HEADERS,
+            timeout: 6000,
+          });
+        }, { cacheKeyVariant: "audius-tracks" });
+        const rawTracks = audiusRes && audiusRes.data && audiusRes.data.data;
+        if (Array.isArray(rawTracks)) {
+          const audiusMusicList = rawTracks
+            .filter(function (item) {
+              return item && item.is_streamable !== false;
+            })
+            .map(mapAudiusToMusicItem);
+          const audiusSheetItem = {
+            title: sheetItem.title,
+            artwork: sheetItem.artwork || DEFAULT_COVERS[0],
+            coverImg: sheetItem.artwork || DEFAULT_COVERS[0],
+            description:
+              sheetItem.description ||
+              "歌单共包含 " + audiusMusicList.length + " 首歌曲",
+          };
+          setPlaylistDetailCache(detailCacheKey, audiusMusicList, audiusMusicList.length, audiusSheetItem);
+          if (pageNum === 1) {
+            return {
+              isEnd: true,
+              musicList: audiusMusicList,
+              sheetItem: audiusSheetItem,
+            };
+          }
+          return {
+            isEnd: true,
+            musicList: [],
+          };
+        }
+      } catch (e) {}
+      return {
+        isEnd: true,
+        musicList: [],
+        sheetItem: {
+          title: sheetItem.title,
+          artwork: sheetItem.artwork || DEFAULT_COVERS[0],
+          coverImg: sheetItem.artwork || DEFAULT_COVERS[0],
+          description: sheetItem.description || "Audius 歌单加载失败",
+        },
+      };
     }
 
     // D. 酷我与聚合歌单全量一次性拉取 (同时并发拉取 page 1 与 page 2，一次性返回 40 首全量曲目，并强制 isEnd: true)

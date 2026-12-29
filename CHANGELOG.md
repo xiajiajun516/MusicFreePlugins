@@ -3,6 +3,12 @@
 记录 `musicfree-aggregate-plugin.js` 的对外行为变更。
 版本号写在该脚本的 `version` 字段，遵循语义化版本：**主版本** = 来源集合或用户变量的破坏性变更，**次版本** = 新增来源 / 新能力，**修订号** = 修复。
 
+## [4.1.6] - 2026-12-29
+
+### 修复
+
+- **修复 Audius 歌单详情真实拉取**：`getMusicSheetInfo` 现改为直接请求 `/v1/playlists/{id}/tracks`（复用 `sheetDetailGet` 缓存/重试与 `mapAudiusToMusicItem` 映射，自动过滤 `is_streamable === false` 的曲目），不再错误地用歌单名走关键词搜索兜底；请求失败时显式返回空列表，避免混入无关搜索结果。
+
 ## [4.1.5] - 2026-12-29
 
 ### 修复

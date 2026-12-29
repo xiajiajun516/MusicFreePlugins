@@ -4,7 +4,7 @@
 
 |  |  |
 | --- | --- |
-| 当前版本 | `v4.1.5`（以插件 `version` 字段为准） |
+| 当前版本 | `v4.1.6`（以插件 `version` 字段为准） |
 | 插件形态 | 单文件 CommonJS，固定位于仓库根目录 `musicfree-aggregate-plugin.js` |
 | 运行时依赖 | 仅 `axios`（B 站 wbi 签名所需的 MD5 为插件内置的纯 JS 实现，无额外依赖） |
 | 语法约束 | ES8 及以下，兼容 MusicFree 桌面端与手机端的原生 JS 引擎 |
