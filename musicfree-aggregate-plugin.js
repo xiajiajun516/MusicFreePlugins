@@ -707,7 +707,7 @@ async function fetchMultiSourceData(query, pageNum, sourceSetting) {
   const pageSize = 10;
 
   const fetchPromises = targetSources.map(async function (src) {
-    // 1. 网易云音乐 (采用未加密高可靠 v1 API，Fallback 到 gdstudio)
+    // 1. 网易云音乐 (采用未加密高可靠 v1 API)
     if (src === "netease") {
       try {
         const offset = (pageNum - 1) * pageSize;
@@ -717,7 +717,7 @@ async function fetchMultiSourceData(query, pageNum, sourceSetting) {
             headers: DEFAULT_HEADERS,
             timeout: 2200,
           });
-        }, { recordFailure: false, cacheKeyVariant: "netease-primary" });
+        }, { cacheKeyVariant: "netease-primary" });
         if (res && res.data && res.data.result && res.data.result.songs) {
           return res.data.result.songs.map(function (item) {
             const artistStr = item.artists
@@ -750,34 +750,7 @@ async function fetchMultiSourceData(query, pageNum, sourceSetting) {
             };
           });
         }
-      } catch (e) {
-        try {
-          const fallbackUrl = `https://music-api.gdstudio.xyz/api.php?types=search&count=${pageSize}&source=netease&pages=${pageNum}&name=${encodeURIComponent(query)}`;
-          const res = await searchMusicGet("netease", query, pageNum, function () {
-            return axios.get(fallbackUrl, {
-              headers: DEFAULT_HEADERS,
-              timeout: 2200,
-            });
-          }, { cacheKeyVariant: "netease-fallback" });
-          if (Array.isArray(res.data)) {
-            return res.data.map(function (item) {
-              return {
-                id: String(item.id || item.url_id),
-                name: cleanString(item.name),
-                artist: Array.isArray(item.artist)
-                  ? item.artist.map(cleanString).join(" / ")
-                  : cleanString(item.artist),
-                album: cleanString(item.album),
-                source: "netease",
-                url_id: String(item.url_id || item.id),
-                lyric_id: String(item.lyric_id || item.id),
-                pic_id: item.pic_id,
-                duration: 0,
-              };
-            });
-          }
-        } catch (err) {}
-      }
+      } catch (e) {}
     }
 
     // 2. 酷我音乐
@@ -1005,20 +978,31 @@ async function fetchMediaUrlFromEngines(musicItem, quality, userVars, skipCrossS
 
   // 3. 仅调用能保留原始平台 ID 与 source 的解析端点；
   // 跨平台关键词/网易云回退没有返回曲目元数据，不能安全替代请求曲目。
-  // 两个解析引擎并发竞速：任一路拿到直链即返回，不再串行等两次 4s 超时。
-  // cache key 必须带上引擎序号，否则 mediaCoalesceGet 的 in-flight 合并会把两路并成一路。
+  // 多个 Meting 解析引擎并发竞速（替换已持续 HTTP 503 的 gdstudio），任一路拿到直链即返回。
+  // 注意：Meting 接口对可用曲目返回 302 + Location 响应头，必须禁用自动重定向并读取 Location，
+  // 否则 axios 会跟随跳转去下载整首音频导致解析失败。
   if (hasTimeForStage(budget, 1200)) {
     const engineApis = [
-      "https://music-api.gdstudio.xyz/api.php?types=url&id=" + urlId + "&source=" + source + "&use_xbridge3=true&loader_name=forest&need_sec_link=1&sec_link_scene=im&theme=light",
       "https://api.injahow.cn/meting/?type=url&id=" + urlId + "&server=" + source,
+      "https://api.qijieya.cn/meting/?type=url&id=" + urlId + "&server=" + source,
+      "https://v.iarc.top/?type=url&id=" + urlId + "&server=" + source,
     ];
     const engineRequests = engineApis.map(function (apiUrl, index) {
       return mediaCoalesceGet(source, "engine-resolve-" + index, source + "|" + urlId + "|" + index, function () {
         return axios.get(apiUrl, {
           headers: DEFAULT_HEADERS,
           timeout: 4000,
+          maxRedirects: 0,
+          validateStatus: function (status) {
+            return status >= 200 && status < 400;
+          },
         });
       }).then(function (res) {
+        const headers = res && res.headers ? res.headers : null;
+        const location = headers ? (headers.location || headers.Location) : null;
+        if (location && typeof location === "string" && location.indexOf("http") === 0) {
+          return location;
+        }
         const data = res ? res.data : null;
         const url = data
           ? data.url ||
@@ -1112,7 +1096,7 @@ async function fetchMediaUrlFromEngines(musicItem, quality, userVars, skipCrossS
 module.exports = {
   // ===== 必填规范属性 =====
   platform: "通用聚合音源",
-  version: "4.1.4",
+  version: "4.1.5",
   author: "yzbtdmz1",
   srcUrl: "https://raw.githubusercontent.com/xiajiajun516/MusicFreePlugins/master/musicfree-aggregate-plugin.js",
   description:
@@ -1406,14 +1390,15 @@ module.exports = {
                   imgUrl = DEFAULT_COVERS[0];
                 }
 
+                const shortIntro =
+                  item.intro && typeof item.intro === "string"
+                    ? cleanString(item.intro).slice(0, 30)
+                    : "";
                 const rawTitle =
-                  item.intro &&
-                  item.intro.length > 2 &&
-                  item.intro !== item.name
-                    ? item.intro
-                    : item.nickname
-                      ? `${item.nickname} 的 ${query} 歌单`
-                      : item.name;
+                  (item.name && cleanString(item.name)) ||
+                  (item.nickname ? `${cleanString(item.nickname)} 的 ${query} 歌单` : "") ||
+                  shortIntro ||
+                  `${query} 歌单`;
 
                 const realPlayCount = parseInt(
                   item.playcnt || item.playnum || 50000,
@@ -2035,21 +2020,35 @@ module.exports = {
     }
 
     try {
-      const apiSource =
-        source;
+      const apiSource = source;
       const res = await lyricGet(apiSource, "lyric-fallback", lyricId, function () {
         return axios.get(
-          `https://music-api.gdstudio.xyz/api.php?types=lyric&id=${lyricId}&source=${apiSource}`,
+          `https://api.injahow.cn/meting/?type=lrc&id=${lyricId}&server=${apiSource}`,
           { headers: DEFAULT_HEADERS, timeout: 2200 },
         );
       }, function (response) {
-        return !!(response && response.data && response.data.lyric);
+        if (!response || !response.data) return false;
+        if (typeof response.data === "string") {
+          const text = response.data.trim();
+          return !!(text && text.indexOf("暂无歌词") === -1);
+        }
+        return !!response.data.lyric;
       });
-      if (res && res.data && res.data.lyric) {
-        return {
-          rawLrc: res.data.lyric || "",
-          translation: res.data.tlyric || "",
-        };
+      if (res && res.data) {
+        if (typeof res.data === "string") {
+          const lrcText = res.data.trim();
+          if (lrcText && lrcText.indexOf("暂无歌词") === -1) {
+            return {
+              rawLrc: lrcText,
+              translation: "",
+            };
+          }
+        } else if (res.data.lyric) {
+          return {
+            rawLrc: res.data.lyric || "",
+            translation: res.data.tlyric || "",
+          };
+        }
       }
     } catch (e) {}
 

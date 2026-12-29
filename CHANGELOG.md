@@ -3,6 +3,17 @@
 记录 `musicfree-aggregate-plugin.js` 的对外行为变更。
 版本号写在该脚本的 `version` 字段，遵循语义化版本：**主版本** = 来源集合或用户变量的破坏性变更，**次版本** = 新增来源 / 新能力，**修订号** = 修复。
 
+## [4.1.5] - 2026-12-29
+
+### 修复
+
+- **替换持续 HTTP 503 的 `music-api.gdstudio.xyz`**：
+  - 播放解析引擎改为 `api.injahow.cn/meting`、`api.qijieya.cn/meting`、`v.iarc.top` 三路 Meting 并发竞速。
+  - 歌词回退接口改为 `api.injahow.cn/meting/?type=lrc`（支持纯文本 LRC，同时过滤「暂无歌词」占位文本）。
+  - 移除已失效的网易云搜索 `gdstudio` 回退，避免主接口异常时白等超时。
+- **修复 Meting `302 Location` 解析 Bug**：`axios.get` 默认自动跟随 302 下载整首音频二进制导致解析必然失败；现改为 `maxRedirects: 0` + `validateStatus(200..399)`，优先读取响应头 `Location` 作为播放直链（兼容 JSON `{ url }` 形态）。
+- **修复酷我歌单搜索标题过长导致详情 0 首**：优先使用 `item.name` 短标题，不再用数百字 `item.intro` 覆盖标题并作为检索词。
+
 ## [4.1.4] - 2026-11-04
 
 ### 修复

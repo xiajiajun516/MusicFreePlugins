@@ -4,7 +4,7 @@
 
 |  |  |
 | --- | --- |
-| 当前版本 | `v4.1.1`（以插件 `version` 字段为准） |
+| 当前版本 | `v4.1.5`（以插件 `version` 字段为准） |
 | 插件形态 | 单文件 CommonJS，固定位于仓库根目录 `musicfree-aggregate-plugin.js` |
 | 运行时依赖 | 仅 `axios`（B 站 wbi 签名所需的 MD5 为插件内置的纯 JS 实现，无额外依赖） |
 | 语法约束 | ES8 及以下，兼容 MusicFree 桌面端与手机端的原生 JS 引擎 |
@@ -113,7 +113,7 @@ https://raw.githubusercontent.com/xiajiajun516/MusicFreePlugins/master/musicfree
 
 1. **自定义接口**（配置了 `customApiUrl` 时）
 2. **来源自身直链**：酷我官方 CDN → Audius 官方流（302 → CDN）→ Bilibili DASH 音轨
-3. **第三方聚合接口**（gdstudio / meting，两个引擎**并发竞速**，先拿到直链者胜出）
+3. **第三方聚合接口**（`api.injahow.cn/meting`、`api.qijieya.cn/meting`、`v.iarc.top` 三个 Meting 节点**并发竞速**，禁用自动重定向并直接读取 `302 Location` 直链；原 `music-api.gdstudio.xyz` 因持续 HTTP 503 已于 v4.1.5 移除）
 4. **跨源回退**
 
 **总预算**：整条解析链共享一条 8.5 秒预算（宿主对单个插件方法有约 10 秒上限，超限后播放器等不到结果就会停在当前曲目）。预算不足时，后续阶段直接跳过而不是发起注定超时的请求；预算耗尽则以明确失败返回，让播放器立刻切到下一首。因此任一来源解析不出来时，会**快速失败并前进**，不会卡住播放。
